@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""Write examples/courtyard.rbxl, a small public XML place for preview tests.
+
+The file is XML inside a .rbxl name. rustudio sniffs the bytes. It references
+three asset ids used as examples in Roblox's own docs, plus one rbxasset://
+query that fetch-assets must ignore.
+"""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_OUT = ROOT / "examples" / "courtyard.rbxl"
+
+
+def courtyard_xml() -> str:
+    return """<roblox version="4">
+  <Meta name="ExplicitAutoJoints">true</Meta>
+  <Item class="Workspace" referent="RBX1">
+    <Properties>
+      <string name="Name">Workspace</string>
+      <bool name="FilteringEnabled">true</bool>
+      <float name="Gravity">196.2</float>
+    </Properties>
+    <Item class="Part" referent="RBX2">
+      <Properties>
+        <string name="Name">Baseplate</string>
+        <bool name="Anchored">true</bool>
+        <token name="shape">1</token>
+        <token name="Material">256</token>
+        <Vector3 name="size"><X>128</X><Y>2</Y><Z>128</Z></Vector3>
+        <CoordinateFrame name="CFrame">
+          <X>0</X><Y>-1</Y><Z>0</Z>
+          <R00>1</R00><R01>0</R01><R02>0</R02>
+          <R10>0</R10><R11>1</R11><R12>0</R12>
+          <R20>0</R20><R21>0</R21><R22>1</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">4278255360</Color3uint8>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="RBX3">
+      <Properties>
+        <string name="Name">RedBlock</string>
+        <bool name="Anchored">true</bool>
+        <token name="shape">1</token>
+        <token name="Material">256</token>
+        <Vector3 name="size"><X>8</X><Y>8</Y><Z>8</Z></Vector3>
+        <CoordinateFrame name="CFrame">
+          <X>-14</X><Y>4</Y><Z>0</Z>
+          <R00>1</R00><R01>0</R01><R02>0</R02>
+          <R10>0</R10><R11>1</R11><R12>0</R12>
+          <R20>0</R20><R21>0</R21><R22>1</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">4294901760</Color3uint8>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="RBX4">
+      <Properties>
+        <string name="Name">BlueBlock</string>
+        <bool name="Anchored">true</bool>
+        <token name="shape">1</token>
+        <token name="Material">256</token>
+        <Vector3 name="size"><X>8</X><Y>8</Y><Z>8</Z></Vector3>
+        <CoordinateFrame name="CFrame">
+          <X>14</X><Y>4</Y><Z>0</Z>
+          <R00>1</R00><R01>0</R01><R02>0</R02>
+          <R10>0</R10><R11>1</R11><R12>0</R12>
+          <R20>0</R20><R21>0</R21><R22>1</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">4278190335</Color3uint8>
+      </Properties>
+      <Item class="Decal" referent="RBX5">
+        <Properties>
+          <string name="Name">DocSample</string>
+          <token name="Face">3</token>
+          <Content name="Texture"><url>rbxassetid://7229442422</url></Content>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Part" referent="RBX6">
+      <Properties>
+        <string name="Name">Sign</string>
+        <bool name="Anchored">true</bool>
+        <token name="shape">1</token>
+        <token name="Material">256</token>
+        <Vector3 name="size"><X>18</X><Y>6</Y><Z>1</Z></Vector3>
+        <CoordinateFrame name="CFrame">
+          <X>0</X><Y>8</Y><Z>-16</Z>
+          <R00>1</R00><R01>0</R01><R02>0</R02>
+          <R10>0</R10><R11>1</R11><R12>0</R12>
+          <R20>0</R20><R21>0</R21><R22>1</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">4294967295</Color3uint8>
+      </Properties>
+      <Item class="SurfaceGui" referent="RBX7">
+        <Properties>
+          <string name="Name">SignGui</string>
+          <token name="Face">5</token>
+          <bool name="AlwaysOnTop">true</bool>
+          <Vector2 name="CanvasSize"><X>400</X><Y>120</Y></Vector2>
+        </Properties>
+        <Item class="TextLabel" referent="RBX8">
+          <Properties>
+            <string name="Name">Title</string>
+            <string name="Text">LINUX SANDBOX</string>
+            <int name="TextSize">48</int>
+            <bool name="TextScaled">true</bool>
+            <token name="Font">3</token>
+            <Color3uint8 name="TextColor3">4278190080</Color3uint8>
+            <Color3uint8 name="BackgroundColor3">4294967040</Color3uint8>
+            <UDim2 name="Size">
+              <XS>1</XS><XO>0</XO><YS>1</YS><YO>0</YO>
+            </UDim2>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="SpawnLocation" referent="RBX9">
+      <Properties>
+        <string name="Name">Spawn</string>
+        <bool name="Anchored">true</bool>
+        <bool name="Neutral">true</bool>
+        <token name="shape">1</token>
+        <token name="Material">256</token>
+        <Vector3 name="size"><X>6</X><Y>1</Y><Z>6</Z></Vector3>
+        <CoordinateFrame name="CFrame">
+          <X>0</X><Y>0.5</Y><Z>18</Z>
+          <R00>1</R00><R01>0</R01><R02>0</R02>
+          <R10>0</R10><R11>1</R11><R12>0</R12>
+          <R20>0</R20><R21>0</R21><R22>1</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">4286611584</Color3uint8>
+      </Properties>
+    </Item>
+    <Item class="StringValue" referent="RBX10">
+      <Properties>
+        <string name="Name">AssetProbe</string>
+        <string name="Value">rbxassetid://6768917255 http://www.roblox.com/asset/?id=9125402735 rbxasset://textures/face.png?id=1</string>
+      </Properties>
+    </Item>
+  </Item>
+  <Item class="Lighting" referent="RBX11">
+    <Properties>
+      <string name="Name">Lighting</string>
+      <float name="Brightness">3</float>
+      <float name="ClockTime">14</float>
+      <string name="TimeOfDay">14:00:00</string>
+      <token name="Technology">1</token>
+      <bool name="GlobalShadows">false</bool>
+      <Color3uint8 name="Ambient">4286611584</Color3uint8>
+      <Color3uint8 name="OutdoorAmbient">4288256409</Color3uint8>
+      <Color3uint8 name="ColorShift_Top">4278190080</Color3uint8>
+      <Color3uint8 name="ColorShift_Bottom">4278190080</Color3uint8>
+      <float name="FogEnd">100000</float>
+    </Properties>
+  </Item>
+</roblox>
+"""
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", default=str(DEFAULT_OUT))
+    args = parser.parse_args(argv)
+    text = courtyard_xml()
+    if args.output == "-":
+        print(text, end="")
+        return 0
+    path = Path(args.output)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

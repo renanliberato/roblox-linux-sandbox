@@ -1,0 +1,187 @@
+#!/usr/bin/env bash
+# Play a place in headless rustudio and write screenshots plus a log.
+# Does not use a Roblox cookie. Offline local assets are the default.
+set -euo pipefail
+
+KIT=$(cd "$(dirname "$0")" && pwd)
+
+usage() {
+  cat <<'EOF'
+Usage: scripts/preview PLACE [options]
+
+Play PLACE with a scriptable camera and write screenshots. Default mode is
+rustudio --headless --play-only, which needs no gamescope and no display.
+Ubuntu 24.04 apt does not ship gamescope; --editor uses it when it is installed
+(that is the path measured on roblox-tennis: about 71s for a full place).
+
+  --eye X,Y,Z          camera position (default 22,14,22)
+  --look X,Y,Z         camera focus (default 0,4,0)
+  --fov DEGREES        default 55
+  --camera-at SECONDS  when the camera script starts (default 2)
+  --shots LIST         comma-separated seconds from play start (default 4,8)
+  --window WxH         default 1280x720
+  --screenshot FILE    rustudio writes FILE-<seconds>s.png next to this path
+  --log FILE           rustudio log (default build/preview/play.log)
+  --assets DIR         RUSTUDIO_LOCAL_ASSETS (default build/local-assets if it exists)
+  --timeout SECONDS    kill the process after this long (default 300)
+  --editor            gamescope editor window instead of --headless
+  --online            do not set RUSTUDIO_OFFLINE (rustudio will try the network first)
+  --luau 'SIDE FILE@SEC'  extra script, for example 'server probe.luau@3'
+
+Environment set for the run: RUSTUDIO_NO_UPDATE_CHECK=1, and by default
+RUSTUDIO_OFFLINE=1. VK_DRIVER_FILES points at lavapipe when that ICD exists
+and the variable is not already set.
+EOF
+}
+
+PLACE=""
+EYE="22,14,22"
+LOOK="0,4,0"
+FOV="55"
+CAMERA_AT="2"
+SHOTS="4,8"
+WINDOW="1280x720"
+SCREENSHOT="build/preview/shot.png"
+LOG="build/preview/play.log"
+ASSETS=""
+TIMEOUT="300"
+MODE="headless"
+ONLINE=0
+EXTRA_LUAU=""
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -h|--help) usage; exit 0 ;;
+    --eye) EYE=${2:-}; shift ;;
+    --look) LOOK=${2:-}; shift ;;
+    --fov) FOV=${2:-}; shift ;;
+    --camera-at) CAMERA_AT=${2:-}; shift ;;
+    --shots) SHOTS=${2:-}; shift ;;
+    --window) WINDOW=${2:-}; shift ;;
+    --screenshot) SCREENSHOT=${2:-}; shift ;;
+    --log) LOG=${2:-}; shift ;;
+    --assets) ASSETS=${2:-}; shift ;;
+    --timeout) TIMEOUT=${2:-}; shift ;;
+    --luau) EXTRA_LUAU=${2:-}; shift ;;
+    --editor) MODE="editor" ;;
+    --online) ONLINE=1 ;;
+    --) shift; break ;;
+    -*) echo "preview: unknown option: $1" >&2; usage >&2; exit 2 ;;
+    *)
+      if [[ -n "$PLACE" ]]; then
+        echo "preview: unexpected argument: $1" >&2
+        exit 2
+      fi
+      PLACE=$1
+      ;;
+  esac
+  shift
+done
+
+if [[ -z "$PLACE" ]]; then
+  echo "preview: place path is required" >&2
+  usage >&2
+  exit 2
+fi
+if [[ ! -f "$PLACE" ]]; then
+  echo "preview: place not found: $PLACE" >&2
+  exit 2
+fi
+if [[ ! "$WINDOW" =~ ^[0-9]+x[0-9]+$ ]]; then
+  echo "preview: --window must look like 1280x720" >&2
+  exit 2
+fi
+if [[ ! "$TIMEOUT" =~ ^[0-9]+$ ]] || [[ "$TIMEOUT" -lt 10 ]]; then
+  echo "preview: --timeout must be at least 10 seconds" >&2
+  exit 2
+fi
+
+if [[ -n "${RUSTUDIO:-}" ]]; then
+  BIN=$RUSTUDIO
+elif command -v rustudio >/dev/null 2>&1; then
+  BIN=$(command -v rustudio)
+elif [[ -x "${HOME}/.local/bin/rustudio" ]]; then
+  BIN=${HOME}/.local/bin/rustudio
+else
+  echo "preview: rustudio not found; run scripts/bootstrap" >&2
+  exit 2
+fi
+
+PLACE=$(realpath "$PLACE")
+mkdir -p "$(dirname "$SCREENSHOT")" "$(dirname "$LOG")"
+SCREENSHOT=$(realpath -m "$SCREENSHOT")
+LOG=$(realpath -m "$LOG")
+SHOT_DIR=$(dirname "$SCREENSHOT")
+CAMERA=$SHOT_DIR/camera.luau
+
+python3 "$KIT/lib/camera_script.py" \
+  --out "$CAMERA" \
+  --eye "$EYE" \
+  --look "$LOOK" \
+  --fov "$FOV" \
+  --camera-at "$CAMERA_AT" \
+  --shots "$SHOTS"
+
+if [[ -z "$ASSETS" && -d build/local-assets ]]; then
+  ASSETS=build/local-assets
+fi
+if [[ -n "$ASSETS" ]]; then
+  ASSETS=$(realpath "$ASSETS")
+  export RUSTUDIO_LOCAL_ASSETS=$ASSETS
+fi
+
+export RUSTUDIO_NO_UPDATE_CHECK=1
+if [[ "$ONLINE" -eq 0 ]]; then
+  export RUSTUDIO_OFFLINE=1
+else
+  unset RUSTUDIO_OFFLINE || true
+fi
+
+if [[ -z "${VK_DRIVER_FILES:-}" && -f /usr/share/vulkan/icd.d/lvp_icd.json ]]; then
+  export VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json
+fi
+export LIBGL_ALWAYS_SOFTWARE=${LIBGL_ALWAYS_SOFTWARE:-1}
+
+if [[ "$MODE" == "editor" ]]; then
+  if ! command -v gamescope >/dev/null 2>&1; then
+    echo "preview: --editor needs gamescope. Ubuntu 24.04 apt does not ship it; omit --editor to use --headless." >&2
+    exit 2
+  fi
+  args=("$PLACE" --play)
+else
+  args=("$PLACE" --play-only --headless)
+fi
+# rustudio takes --luau SIDE FILE@SECONDS as two arguments, not one.
+args+=(
+  --from-play
+  --window "$WINDOW"
+  --luau client "${CAMERA}@${CAMERA_AT}"
+  --shots "$SHOTS"
+  --screenshot "$SCREENSHOT"
+  --log "$LOG"
+)
+if [[ -n "$EXTRA_LUAU" ]]; then
+  extra_side=${EXTRA_LUAU%% *}
+  extra_file=${EXTRA_LUAU#* }
+  if [[ "$extra_side" == "$extra_file" || "$extra_file" != *"@"* ]]; then
+    echo "preview: --luau must look like 'client FILE@SECONDS' or 'server FILE@SECONDS'" >&2
+    exit 2
+  fi
+  args+=(--luau "$extra_side" "$extra_file")
+fi
+
+echo "preview: $BIN ${args[*]}"
+set +e
+timeout --signal=TERM --kill-after=20s "${TIMEOUT}" "$BIN" "${args[@]}"
+code=$?
+set -e
+if [[ "$code" -eq 124 || "$code" -eq 137 ]]; then
+  echo "preview: timed out after ${TIMEOUT}s. On 4 vCPU a heavy place can need longer than the same place on 8 vCPU; raise --timeout." >&2
+  exit "$code"
+fi
+if [[ "$code" -ne 0 ]]; then
+  echo "preview: rustudio exited $code (log: $LOG)" >&2
+  exit "$code"
+fi
+echo "preview: log $LOG"
+find "$SHOT_DIR" -maxdepth 1 -type f -name '*.png' -print | sort

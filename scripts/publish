@@ -1,0 +1,14 @@
+#!/usr/bin/env python3
+"""Publish a binary place. See scripts/lib/publish_place.py. Does not use a cookie."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from lib.publish_place import main
+
+if __name__ == "__main__":
+    sys.exit(main())

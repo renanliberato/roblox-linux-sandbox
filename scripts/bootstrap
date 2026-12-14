@@ -1,0 +1,157 @@
+#!/usr/bin/env bash
+# Idempotent install of pinned rustudio and the libraries a headless Linux VM needs.
+# Safe to re-run. Does not read OPEN_CLOUD_API_KEY and never uses a Roblox cookie.
+set -euo pipefail
+
+KIT=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=pins.env
+source "$KIT/pins.env"
+
+PREFIX=${PREFIX:-${HOME}/.local}
+SKIP_APT=0
+SKIP_CONTENT=0
+
+usage() {
+  cat <<'EOF'
+Usage: scripts/bootstrap [--prefix DIR] [--skip-apt] [--skip-content]
+
+Installs rustudio at the version in scripts/pins.env (default under ~/.local),
+apt packages when they are missing, and Roblox Studio content.
+
+  --prefix DIR     install location (default: ~/.local, binary in DIR/bin)
+  --skip-apt       do not install OS packages (they must already be present)
+  --skip-content   do not download Studio content
+
+Studio content lands in RUSTUDIO_STUDIO_DOWNLOAD_DIR when that is set,
+otherwise ~/.local/share/rustudio/studio. Re-running is a no-op when the
+pinned tarball is already installed and Studio content is current.
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --prefix)
+      [[ -n "${2:-}" ]] || { echo "bootstrap: --prefix needs a directory" >&2; exit 2; }
+      PREFIX=$2
+      shift
+      ;;
+    --prefix=*)
+      PREFIX=${1#--prefix=}
+      ;;
+    --skip-apt) SKIP_APT=1 ;;
+    --skip-content) SKIP_CONTENT=1 ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "bootstrap: unknown argument: $1" >&2; usage >&2; exit 2 ;;
+  esac
+  shift
+done
+
+case "$PREFIX" in
+  /*) ;;
+  *) PREFIX=$PWD/$PREFIX ;;
+esac
+
+if [[ "$(id -u)" -eq 0 ]]; then
+  APT=(apt-get)
+else
+  APT=(sudo -n apt-get)
+fi
+
+pkg_installed() {
+  dpkg -s "$1" >/dev/null 2>&1
+}
+
+install_apt() {
+  local missing=()
+  local pkg
+  # shellcheck disable=SC2086
+  for pkg in $APT_PACKAGES; do
+    if ! pkg_installed "$pkg"; then
+      missing+=("$pkg")
+    fi
+  done
+  if [[ ${#missing[@]} -eq 0 ]]; then
+    echo "bootstrap: apt packages already installed"
+    return 0
+  fi
+  if [[ "$SKIP_APT" -eq 1 ]]; then
+    echo "bootstrap: missing apt packages (--skip-apt): ${missing[*]}" >&2
+    exit 1
+  fi
+  echo "bootstrap: installing ${missing[*]}"
+  "${APT[@]}" update
+  "${APT[@]}" install -y --no-install-recommends "${missing[@]}"
+}
+
+install_apt
+
+stamp_dir=$PREFIX/share/roblox-linux-sandbox
+stamp=$stamp_dir/rustudio-version
+expected="${RUSTUDIO_VERSION} ${RUSTUDIO_TARBALL_SHA256}"
+bin=$PREFIX/bin/rustudio
+
+if [[ -x "$bin" && -f "$stamp" && "$(tr -d '[:space:]' <"$stamp")" == "$(printf '%s' "$expected" | tr -d '[:space:]')" ]]; then
+  echo "bootstrap: rustudio ${RUSTUDIO_VERSION} already installed at $bin"
+else
+  cache=${XDG_CACHE_HOME:-$HOME/.cache}/roblox-linux-sandbox
+  mkdir -p "$cache"
+  tarball=$cache/rustudio-${RUSTUDIO_VERSION}-linux-x86_64.tar.gz
+  if [[ ! -f "$tarball" ]] || ! echo "${RUSTUDIO_TARBALL_SHA256}  ${tarball}" | sha256sum -c -; then
+    echo "bootstrap: downloading rustudio ${RUSTUDIO_VERSION}"
+    tmp_dl=$tarball.partial
+    curl -fL --retry 5 --retry-delay 2 -o "$tmp_dl" "$RUSTUDIO_TARBALL_URL"
+    echo "${RUSTUDIO_TARBALL_SHA256}  ${tmp_dl}" | sha256sum -c -
+    mv -f "$tmp_dl" "$tarball"
+  fi
+  work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
+  tar -xzf "$tarball" -C "$work"
+  echo "bootstrap: installing rustudio into $PREFIX"
+  bash "$work/${RUSTUDIO_TARBALL_DIR}/install.sh" --prefix "$PREFIX"
+  rm -rf "$work"
+  trap - EXIT
+  mkdir -p "$stamp_dir"
+  printf '%s\n' "$expected" >"$stamp"
+fi
+
+if [[ -w /usr/local/bin || "$(id -u)" -eq 0 ]]; then
+  ln -sfn "$bin" /usr/local/bin/rustudio
+elif sudo -n true 2>/dev/null; then
+  sudo -n ln -sfn "$bin" /usr/local/bin/rustudio
+else
+  case ":$PATH:" in
+    *":$PREFIX/bin:"*) ;;
+    *) echo "bootstrap: add $PREFIX/bin to PATH (could not symlink /usr/local/bin/rustudio)" ;;
+  esac
+fi
+
+if [[ ! -x "$bin" ]]; then
+  echo "bootstrap: rustudio binary missing at $bin" >&2
+  exit 1
+fi
+
+# g++-13: a VM whose clang cannot see libstdc++ <algorithm> needs this compiler.
+# The pinned binary does not compile on install; the packages are here for
+# anything that does (native addons, rebuilding rustudio).
+if [[ -z "${CXX:-}" && -x /usr/bin/g++-13 ]]; then
+  echo "bootstrap: g++-13 is installed; set CXX=g++-13 if a later compile cannot find <algorithm>"
+fi
+
+if [[ "$SKIP_CONTENT" -eq 1 ]]; then
+  echo "bootstrap: skipping Studio content"
+else
+  if [[ -n "${RUSTUDIO_STUDIO_DOWNLOAD_DIR:-}" ]]; then
+    content_root=$RUSTUDIO_STUDIO_DOWNLOAD_DIR
+  else
+    content_root=${HOME}/.local/share/rustudio/studio
+  fi
+  echo "bootstrap: Studio content -> $content_root"
+  RUSTUDIO_NO_UPDATE_CHECK=1 "$bin" --install-studio-content
+  if [[ ! -f "$content_root/.rustudio-studio-version" ]]; then
+    echo "bootstrap: Studio content marker missing at $content_root/.rustudio-studio-version" >&2
+    exit 1
+  fi
+fi
+
+echo "bootstrap: ready ($bin)"

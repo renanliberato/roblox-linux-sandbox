@@ -1,0 +1,5 @@
+{
+  "baseInstall": "cd /tmp\nsudo apt-get update\nsudo apt-get install -y --no-install-recommends ca-certificates curl tar gzip python3 zstd mesa-vulkan-drivers libxkbcommon-x11-0 libgl1-mesa-dri g++-13 gcc-13 xz-utils\n",
+  "install": "[ ! -d '/agent/repos/roblox-linux-sandbox' ] || cd '/agent/repos/roblox-linux-sandbox' || exit $?\nbash scripts/bootstrap --skip-apt\n",
+  "start": ""
+}

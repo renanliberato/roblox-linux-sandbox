@@ -1,0 +1,24 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint-and-parser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install shellcheck and zstd
+        run: sudo apt-get update && sudo apt-get install -y shellcheck zstd python3
+      - name: shellcheck
+        run: shellcheck -x scripts/bootstrap scripts/preview
+      - name: byte-compile
+        run: python3 -m compileall -q scripts tests
+      - name: unit tests
+        run: python3 -m unittest discover -s tests -v
+      - name: example place matches the generator
+        run: python3 scripts/generate-place --output /tmp/courtyard.rbxl && cmp /tmp/courtyard.rbxl examples/courtyard.rbxl
